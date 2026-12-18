@@ -1,0 +1,30 @@
+experiment_name: kvasir_seg_unet_effb0_v1
+dataset:
+  name: Kvasir-SEG
+  url: https://datasets.simula.no/downloads/kvasir-seg.zip
+  license: Research / Educational (SimulaMet)
+  split_strategy: deterministic_seeded_80_10_10_deduped
+  train_ratio: 0.80
+  val_ratio: 0.10
+  test_ratio: 0.10
+model:
+  architecture: Unet
+  encoder_name: efficientnet-b0
+  encoder_weights: imagenet
+  in_channels: 3
+  classes: 1
+  dropout_p: 0.15
+training:
+  seed: 42
+  image_size: 256
+  batch_size: 16
+  epochs: 15
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  num_workers: 2
+  use_amp: true
+  early_stopping_patience: 5
+evaluation:
+  threshold: 0.5
+  mc_dropout_passes: 5
+  calibration_bins: 10

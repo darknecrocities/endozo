@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: oklch(0.985 0.004 245);
+  --surface-panel: oklch(1 0 0);
+  --surface-muted: oklch(0.958 0.007 245);
+  --surface-hover: oklch(0.942 0.01 245);
+  --border-subtle: oklch(0.892 0.012 245);
+  --border-strong: oklch(0.82 0.018 245);
+
+  --ink-primary: oklch(0.215 0.035 250);
+  --ink-secondary: oklch(0.45 0.025 250);
+  --ink-muted: oklch(0.56 0.02 250);
+
+  --accent-primary: oklch(0.49 0.135 245);
+  --accent-primary-hover: oklch(0.43 0.14 245);
+  --accent-soft: oklch(0.94 0.03 245);
+
+  --notice-bg: oklch(0.968 0.028 85);
+  --notice-border: oklch(0.86 0.07 82);
+  --notice-ink: oklch(0.36 0.08 75);
+
+  --status-ready: oklch(0.48 0.11 190);
+  --status-warn: oklch(0.55 0.12 70);
+
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --spring-snappy: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --spring-panel: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.heading-page {
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.panel-surface {
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.tactile-btn {
+  min-height: 40px;
+  transition: transform 160ms var(--spring-snappy), background-color 140ms ease, border-color 140ms ease;
+}
+
+.tactile-btn:active {
+  transform: scale(0.98);
+}
+
+.tactile-btn:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.workspace-container {
+  container-type: inline-size;
+  container-name: workspace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
