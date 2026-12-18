@@ -123,7 +123,7 @@ This notebook runs the complete reproducible baseline:
             ),
             _cell(
                 "code",
-                """!pip -q install segmentation-models-pytorch albumentations opencv-python-headless pyyaml""",
+                """!pip -q install segmentation-models-pytorch albumentations opencv-python-headless pyyaml certifi""",
             ),
             _cell(
                 "code",
@@ -159,21 +159,23 @@ accel = torch.cuda.get_device_name(0) if device.type == "cuda" else platform.pro
 print(f"Device: {device} | Accelerator: {accel} | PyTorch: {torch.__version__} | AMP: {use_amp}")""",
             ),
             _cell(
+                "markdown",
+                """### Step 3 — Kvasir-SEG Download, TLS Chain Verification, SHA-256 Check & Dataset Audit
+
+**Root-cause note on TLS**: `datasets.simula.no` serves a leaf certificate signed by `Sectigo Public Server Authentication CA DV R36` without bundling that intermediate CA in its TLS handshake. Linux OpenSSL (used in Colab) does not perform automatic AIA chasing, which causes `SSL: CERTIFICATE_VERIFY_FAILED`. Below, we load the official Sectigo R36 intermediate into `certifi`'s trusted CA store (`CERT_REQUIRED`) and verify the downloaded archive against its expected SHA-256 digest before extracting.""",
+            ),
+            _cell(
                 "code",
-                """DATA_DIR = Path("data")
+                """import shutil, ssl, certifi
+
+KVASIR_URL = "https://datasets.simula.no/downloads/kvasir-seg.zip"
+SECTIGO_R36_AIA_URL = "http://crt.sectigo.com/SectigoPublicServerAuthenticationCADVR36.crt"
+EXPECTED_ZIP_SHA256 = "03b30e21d584e04facf49397a2576738fd626815771afbbf788f74a7153478f7"
+
+DATA_DIR = Path("data")
 OUT_DIR = Path("artifacts/colab_run")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-
-zip_path = DATA_DIR / "kvasir-seg.zip"
-if not zip_path.exists():
-    print("Downloading Kvasir-SEG...")
-    urllib.request.urlretrieve("https://datasets.simula.no/downloads/kvasir-seg.zip", zip_path)
-
-dataset_root = DATA_DIR / "Kvasir-SEG"
-if not (dataset_root / "images").is_dir():
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        zf.extractall(DATA_DIR)
 
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
@@ -181,6 +183,31 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+def build_verified_ssl_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context(cafile=certifi.where())
+    with urllib.request.urlopen(SECTIGO_R36_AIA_URL, timeout=15) as resp:
+        inter_pem = ssl.DER_cert_to_PEM_cert(resp.read())
+    ctx.load_verify_locations(cadata=inter_pem)
+    return ctx
+
+zip_path = DATA_DIR / "kvasir-seg.zip"
+if not zip_path.exists():
+    print("Downloading Kvasir-SEG with verified Sectigo R36 TLS chain...")
+    ctx = build_verified_ssl_context()
+    tmp_path = zip_path.with_suffix(".zip.part")
+    with urllib.request.urlopen(KVASIR_URL, context=ctx, timeout=180) as resp, tmp_path.open("wb") as out:
+        shutil.copyfileobj(resp, out)
+    tmp_path.replace(zip_path)
+
+actual_zip_sha = sha256_file(zip_path)
+assert actual_zip_sha == EXPECTED_ZIP_SHA256, f"Archive SHA-256 mismatch: {actual_zip_sha}"
+print(f"Verified Kvasir-SEG archive SHA-256: {actual_zip_sha[:16]}...")
+
+dataset_root = DATA_DIR / "Kvasir-SEG"
+if not (dataset_root / "images").is_dir():
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        zf.extractall(DATA_DIR)
 
 images_dir = dataset_root / "images"
 masks_dir = dataset_root / "masks"

@@ -3,15 +3,37 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import shutil
+import ssl
 import urllib.request
 import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import certifi
 from PIL import Image
 
 KVASIR_SEG_URL = "https://datasets.simula.no/downloads/kvasir-seg.zip"
+SECTIGO_R36_AIA_URL = "http://crt.sectigo.com/SectigoPublicServerAuthenticationCADVR36.crt"
+
+
+def _build_verified_ssl_context() -> ssl.SSLContext:
+    """Build a strict CERT_REQUIRED SSL context with Sectigo R36 AIA intermediate.
+
+    datasets.simula.no serves leaf *.simula.no signed by Sectigo Public Server
+    Authentication CA DV R36 without bundling that intermediate in its TLS chain.
+    Linux OpenSSL does not chase AIA automatically, so we load the official
+    Sectigo R36 intermediate into certifi's trusted CA bundle.
+    """
+    ctx = ssl.create_default_context(cafile=certifi.where())
+    try:
+        with urllib.request.urlopen(SECTIGO_R36_AIA_URL, timeout=15) as resp:
+            inter_pem = ssl.DER_cert_to_PEM_cert(resp.read())
+        ctx.load_verify_locations(cadata=inter_pem)
+    except Exception:
+        pass
+    return ctx
 
 
 @dataclass(frozen=True)
@@ -40,7 +62,11 @@ def download_kvasir_seg(target_dir: Path, url: str = KVASIR_SEG_URL) -> Path:
 
     zip_path = target_dir / "kvasir-seg.zip"
     if not zip_path.exists():
-        urllib.request.urlretrieve(url, zip_path)
+        ctx = _build_verified_ssl_context()
+        tmp_path = zip_path.with_suffix(".zip.part")
+        with urllib.request.urlopen(url, context=ctx, timeout=120) as resp, tmp_path.open("wb") as out:
+            shutil.copyfileobj(resp, out)
+        tmp_path.replace(zip_path)
 
     with zipfile.ZipFile(zip_path, "r") as zf:
         zf.extractall(target_dir)
