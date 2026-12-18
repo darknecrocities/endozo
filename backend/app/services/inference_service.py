@@ -100,7 +100,8 @@ class InferenceEngine:
         norm = (resized - IMAGENET_MEAN) / IMAGENET_STD
         tensor = torch.from_numpy(norm).permute(2, 0, 1).unsqueeze(0).float().to(self.device)
 
-        mean_prob_t, std_prob_t = model.predict_mc_dropout(tensor, passes=5)
+        use_tta = bool(metadata.get("use_tta", "v2" in model_record.id))
+        mean_prob_t, std_prob_t = model.predict_mc_dropout(tensor, passes=5, use_tta=use_tta)
         mean_prob = cv2.resize(mean_prob_t[0, 0].cpu().numpy(), (w, h), interpolation=cv2.INTER_LINEAR)
         std_prob = cv2.resize(std_prob_t[0, 0].cpu().numpy(), (w, h), interpolation=cv2.INTER_LINEAR)
 
@@ -170,7 +171,9 @@ class InferenceEngine:
             "pathology_note": "Trained on Kvasir-SEG segmentation masks only; histology classification is not supported by this checkpoint.",
         }
         uncertainty = {
-            "method": "mc_dropout_5pass",
+            "method": "mc_dropout_5pass_4view_tta" if use_tta else "mc_dropout_5pass",
+            "temperature_t": round(model.temperature, 4),
+            "tta_views": 4 if use_tta else 1,
             "calibrated_confidence": calibrated_conf,
             "mc_dropout_std": round(mc_std, 4),
             "predictive_entropy_bits": round(entropy, 4),

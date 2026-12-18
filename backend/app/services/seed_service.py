@@ -90,41 +90,82 @@ SPEC_DATASETS = [
 ]
 
 
+MODEL_SPECS = [
+    {
+        "id": "kvasir-seg-unet-effb0-v1",
+        "name": "Kvasir-SEG U-Net (EfficientNet-B0)",
+        "version": "1.0.0",
+        "task": "polyp_segmentation",
+        "architecture": "U-Net + MC Dropout",
+        "encoder": "efficientnet-b0",
+        "dataset_id": "kvasir-seg",
+        "ckpt_filename": "best_kvasir_seg_unet_effb0.pt",
+        "outputs": ["polyp_segmentation_mask", "pixel_morphology", "mc_dropout_uncertainty", "gradcam_heatmap"],
+    },
+    {
+        "id": "kvasir-seg-fpn-mitb2-v2",
+        "name": "Kvasir-SEG FPN (MiT-B2 Transformer + TTA)",
+        "version": "2.0.0",
+        "task": "polyp_segmentation",
+        "architecture": "FPN + PraNet Loss + Temp Scaling",
+        "encoder": "mit_b2",
+        "dataset_id": "kvasir-seg",
+        "ckpt_filename": "best_kvasir_seg_fpn_mitb2.pt",
+        "outputs": [
+            "polyp_segmentation_mask",
+            "pixel_morphology",
+            "mc_dropout_uncertainty",
+            "temperature_calibrated_prob",
+            "4view_tta",
+            "gradcam_heatmap",
+        ],
+    },
+]
+
+
 def seed_initial_registry(db: Session) -> None:
     for item in SPEC_DATASETS:
         if db.get(DatasetRecord, item["id"]) is None:
             db.add(DatasetRecord(**item))
 
-    default_ckpt = settings.artifacts_root / "checkpoints" / "best_kvasir_seg_unet_effb0.pt"
-    ckpt_exists = default_ckpt.is_file()
-    ckpt_sha = checkpoint_sha256(default_ckpt) if ckpt_exists else ""
-    status = "ready" if ckpt_exists else "checkpoint_missing"
+    has_active = any(m.is_active for m in db.query(ModelRecord).all())
+    v2_ckpt = settings.artifacts_root / "checkpoints" / "best_kvasir_seg_fpn_mitb2.pt"
 
-    existing_model = db.get(ModelRecord, "kvasir-seg-unet-effb0-v1")
-    if existing_model is None:
-        db.add(
-            ModelRecord(
-                id="kvasir-seg-unet-effb0-v1",
-                name="Kvasir-SEG U-Net (EfficientNet-B0)",
-                version="1.0.0",
-                task="polyp_segmentation",
-                architecture="U-Net + MC Dropout",
-                encoder="efficientnet-b0",
-                dataset_id="kvasir-seg",
-                checkpoint_path=str(default_ckpt) if ckpt_exists else "",
-                checkpoint_sha256=ckpt_sha,
-                status=status,
-                supported_outputs_json=json.dumps(
-                    ["polyp_segmentation_mask", "pixel_morphology", "mc_dropout_uncertainty", "gradcam_heatmap"]
-                ),
-                metrics_json=json.dumps({}),
-                is_active=True,
+    for spec in MODEL_SPECS:
+        ckpt_path = settings.artifacts_root / "checkpoints" / spec["ckpt_filename"]
+        ckpt_exists = ckpt_path.is_file()
+        ckpt_sha = checkpoint_sha256(ckpt_path) if ckpt_exists else ""
+        status = "ready" if ckpt_exists else "checkpoint_missing"
+
+        existing = db.get(ModelRecord, spec["id"])
+        if existing is None:
+            should_activate = (not has_active) and (
+                (spec["id"] == "kvasir-seg-fpn-mitb2-v2" and v2_ckpt.is_file())
+                or (spec["id"] == "kvasir-seg-unet-effb0-v1" and not v2_ckpt.is_file())
             )
-        )
-    elif ckpt_exists and existing_model.status != "ready":
-        existing_model.checkpoint_path = str(default_ckpt)
-        existing_model.checkpoint_sha256 = ckpt_sha
-        existing_model.status = "ready"
+            db.add(
+                ModelRecord(
+                    id=spec["id"],
+                    name=spec["name"],
+                    version=spec["version"],
+                    task=spec["task"],
+                    architecture=spec["architecture"],
+                    encoder=spec["encoder"],
+                    dataset_id=spec["dataset_id"],
+                    checkpoint_path=str(ckpt_path) if ckpt_exists else "",
+                    checkpoint_sha256=ckpt_sha,
+                    status=status,
+                    supported_outputs_json=json.dumps(spec["outputs"]),
+                    metrics_json=json.dumps({}),
+                    is_active=should_activate,
+                )
+            )
+            if should_activate:
+                has_active = True
+        elif ckpt_exists and existing.status != "ready":
+            existing.checkpoint_path = str(ckpt_path)
+            existing.checkpoint_sha256 = ckpt_sha
+            existing.status = "ready"
 
     default_settings = {
         "abstention_threshold": settings.endozo_abstention_threshold,
@@ -138,8 +179,13 @@ def seed_initial_registry(db: Session) -> None:
 
 
 def sync_checkpoint_status(db: Session, model: ModelRecord) -> ModelRecord:
+    default_name = (
+        "best_kvasir_seg_fpn_mitb2.pt"
+        if "mitb2" in model.id
+        else "best_kvasir_seg_unet_effb0.pt"
+    )
     ckpt = Path(model.checkpoint_path) if model.checkpoint_path else (
-        settings.artifacts_root / "checkpoints" / "best_kvasir_seg_unet_effb0.pt"
+        settings.artifacts_root / "checkpoints" / default_name
     )
     if ckpt.is_file():
         model.checkpoint_path = str(ckpt)
